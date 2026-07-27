@@ -1,0 +1,435 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>把台灣在地的公開資料，變成實際運行的自動化系統</title>
+<meta name="description" content="資料管線、RAG 與排程系統。政府採購、實價登錄、台股法人、podcast 逐字稿、營建規範——抓下來、清乾淨、排程跑、推到手機上。">
+<meta property="og:title" content="把台灣在地的公開資料，變成實際運行的自動化系統">
+<meta property="og:description" content="資料管線、RAG 與排程系統。18 個公開專案、4 個線上成品、2 篇實作紀錄。">
+<meta property="og:type" content="website">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@600;800&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{
+  --ink:#0a0b0a;
+  --ink-2:#101210;
+  --ink-3:#161915;
+  --bone:#e9e5db;
+  --bone-2:#a8a49a;
+  --bone-3:#6d6a63;
+  --amber:#d8a13f;
+  --amber-soft:rgba(216,161,63,.14);
+  --live:#78bd7c;
+  --rule:rgba(233,229,219,.10);
+  --rule-2:rgba(233,229,219,.05);
+  --serif:"Noto Serif TC","Songti TC","Source Han Serif TC",serif;
+  --sans:system-ui,-apple-system,"PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,SFMono-Regular,Menlo,monospace;
+  --gut:104px;
+  --pad:clamp(20px,5vw,40px);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html{-webkit-text-size-adjust:100%}
+body{
+  background:var(--ink);color:var(--bone);
+  font-family:var(--sans);
+  font-size:16px;line-height:1.75;
+  letter-spacing:.01em;
+  overflow-x:hidden;
+  -webkit-font-smoothing:antialiased;
+}
+/* 顆粒與底紋 */
+body::before{
+  content:"";position:fixed;inset:0;z-index:0;pointer-events:none;
+  background:
+    radial-gradient(1100px 620px at 78% -8%, rgba(216,161,63,.075), transparent 62%),
+    radial-gradient(760px 520px at 4% 12%, rgba(120,189,124,.035), transparent 60%);
+}
+body::after{
+  content:"";position:fixed;inset:-120%;z-index:0;pointer-events:none;opacity:.05;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3'/%3E%3C/filter%3E%3Crect width='220' height='220' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+.wrap{position:relative;z-index:1;max-width:1000px;margin:0 auto;padding:0 var(--pad)}
+
+/* 通用 mono 標籤 */
+.tag{
+  font-family:var(--mono);font-size:11px;font-weight:500;
+  letter-spacing:.18em;text-transform:uppercase;color:var(--bone-3);
+}
+
+/* ── HERO ── */
+.hero{padding:clamp(64px,13vw,132px) 0 clamp(48px,8vw,76px)}
+.eyebrow{
+  font-family:var(--mono);font-size:12px;letter-spacing:.16em;color:var(--bone-3);
+  display:flex;flex-wrap:wrap;gap:.55em;align-items:center;margin-bottom:clamp(26px,5vw,38px);
+}
+.eyebrow i{width:4px;height:4px;border-radius:50%;background:var(--amber);opacity:.65;font-style:normal}
+h1{
+  font-family:var(--serif);font-weight:800;
+  font-size:clamp(30px,6.6vw,56px);line-height:1.3;
+  letter-spacing:-.015em;text-wrap:balance;
+}
+h1 em{font-style:normal;color:var(--amber);position:relative;white-space:nowrap}
+h1 em::after{
+  content:"";position:absolute;left:0;right:0;bottom:.1em;height:.34em;
+  background:var(--amber-soft);z-index:-1;
+}
+.lede{
+  margin-top:clamp(22px,4vw,30px);max-width:60ch;
+  color:var(--bone-2);font-size:clamp(15px,2.3vw,17px);line-height:1.85;
+}
+.lede b{color:var(--bone);font-weight:500}
+
+/* ── 排程狀態板 ── */
+.board{
+  margin-top:clamp(38px,6vw,54px);
+  border:1px solid var(--rule);border-radius:3px;
+  background:linear-gradient(180deg,rgba(233,229,219,.022),transparent);
+  overflow:hidden;
+}
+.board-hd{
+  display:flex;justify-content:space-between;align-items:center;gap:14px;
+  padding:12px 16px;border-bottom:1px solid var(--rule);
+  background:rgba(233,229,219,.018);
+}
+.board-hd .tag{color:var(--bone-2)}
+.board-hd time{font-family:var(--mono);font-size:11px;color:var(--bone-3);letter-spacing:.1em}
+.brow{
+  display:grid;grid-template-columns:1fr auto auto;gap:10px 16px;align-items:center;
+  padding:13px 16px;border-bottom:1px solid var(--rule-2);
+}
+.brow:last-child{border-bottom:0}
+.brow b{font-weight:500;font-size:14.5px;letter-spacing:.01em}
+.brow .cron{font-family:var(--mono);font-size:12px;color:var(--bone-3);white-space:nowrap}
+.brow .st{
+  font-family:var(--mono);font-size:10.5px;letter-spacing:.14em;color:var(--live);
+  display:inline-flex;align-items:center;gap:7px;white-space:nowrap;
+}
+.dot{width:6px;height:6px;border-radius:50%;background:var(--live);box-shadow:0 0 0 0 rgba(120,189,124,.5);animation:pulse 3.4s ease-out infinite}
+@keyframes pulse{0%{box-shadow:0 0 0 0 rgba(120,189,124,.45)}70%{box-shadow:0 0 0 7px rgba(120,189,124,0)}100%{box-shadow:0 0 0 0 rgba(120,189,124,0)}}
+
+/* ── 區塊 ── */
+section{padding:clamp(52px,9vw,92px) 0;border-top:1px solid var(--rule)}
+.sec-hd{display:grid;grid-template-columns:var(--gut) 1fr;gap:0 24px;align-items:baseline;margin-bottom:clamp(28px,5vw,44px)}
+.sec-hd .num{font-family:var(--mono);font-size:12px;letter-spacing:.2em;color:var(--amber);opacity:.85}
+.sec-hd h2{font-family:var(--serif);font-weight:600;font-size:clamp(21px,3.6vw,28px);letter-spacing:.02em}
+.sec-hd p{grid-column:2;color:var(--bone-3);font-size:14px;margin-top:8px;max-width:56ch}
+
+/* ── 文章 ── */
+.art{
+  display:block;text-decoration:none;color:inherit;
+  border:1px solid var(--rule);border-radius:3px;
+  padding:clamp(22px,4vw,32px);margin-bottom:16px;
+  background:linear-gradient(180deg,rgba(233,229,219,.02),transparent);
+  transition:border-color .28s,transform .28s,background .28s;
+}
+.art:hover,.art:focus-visible{border-color:rgba(216,161,63,.42);transform:translateY(-2px);background:linear-gradient(180deg,rgba(216,161,63,.05),transparent)}
+.art h3{font-family:var(--serif);font-weight:600;font-size:clamp(18px,3vw,23px);line-height:1.5;letter-spacing:.01em}
+.art .sub{color:var(--bone-2);font-size:14.5px;margin-top:12px;line-height:1.8}
+.art .facts{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}
+.art .facts span{
+  font-family:var(--mono);font-size:11px;letter-spacing:.06em;color:var(--bone-2);
+  border:1px solid var(--rule);border-radius:2px;padding:4px 9px;
+}
+.art .go{font-family:var(--mono);font-size:11px;letter-spacing:.16em;color:var(--amber);margin-top:20px;display:inline-block}
+
+/* ── 線上成品 ── */
+.live-grid{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(258px,1fr))}
+.live{
+  display:flex;flex-direction:column;gap:9px;text-decoration:none;color:inherit;
+  border:1px solid var(--rule);border-radius:3px;padding:20px;
+  transition:border-color .28s,transform .28s;
+}
+.live:hover,.live:focus-visible{border-color:rgba(120,189,124,.4);transform:translateY(-2px)}
+.live .top{display:flex;align-items:center;gap:8px}
+.live .top .tag{color:var(--live);font-size:10px}
+.live b{font-family:var(--serif);font-weight:600;font-size:17px;letter-spacing:.02em}
+.live p{color:var(--bone-3);font-size:13.5px;line-height:1.7}
+.live .url{font-family:var(--mono);font-size:11px;color:var(--bone-3);word-break:break-all;margin-top:auto;padding-top:6px}
+
+/* ── 專案列 ── */
+.line{margin-bottom:clamp(34px,6vw,52px)}
+.line:last-child{margin-bottom:0}
+.line-hd{
+  display:grid;grid-template-columns:var(--gut) 1fr;gap:0 24px;align-items:baseline;
+  padding-bottom:12px;margin-bottom:4px;border-bottom:1px solid var(--rule);
+}
+.line-hd .tag{color:var(--amber);opacity:.8}
+.line-hd h3{font-family:var(--serif);font-weight:600;font-size:17px;letter-spacing:.03em}
+.repo{
+  display:grid;grid-template-columns:var(--gut) 1fr;gap:2px 24px;
+  text-decoration:none;color:inherit;
+  padding:16px 0;border-bottom:1px solid var(--rule-2);
+  position:relative;transition:background .22s;
+}
+.repo::before{
+  content:"";position:absolute;left:calc(var(--pad)*-1);top:0;bottom:0;width:2px;background:var(--amber);
+  transform:scaleY(0);transform-origin:top;transition:transform .28s ease;
+}
+.repo:hover::before,.repo:focus-visible::before{transform:scaleY(1)}
+.repo:hover,.repo:focus-visible{background:rgba(233,229,219,.016)}
+.repo .lang{font-family:var(--mono);font-size:11px;color:var(--bone-3);letter-spacing:.08em;padding-top:4px}
+.repo .nm{font-family:var(--mono);font-size:14.5px;font-weight:500;color:var(--bone);letter-spacing:.01em;word-break:break-word}
+.repo:hover .nm,.repo:focus-visible .nm{color:var(--amber)}
+.repo .ds{grid-column:2;color:var(--bone-2);font-size:13.5px;line-height:1.7}
+
+/* ── footer ── */
+footer{border-top:1px solid var(--rule);padding:clamp(44px,7vw,64px) 0 clamp(56px,9vw,80px)}
+.f-links{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:26px}
+.f-links a{
+  font-family:var(--mono);font-size:12px;letter-spacing:.1em;text-decoration:none;
+  color:var(--bone);border:1px solid var(--rule);border-radius:2px;padding:0 16px;
+  min-height:44px;display:inline-flex;align-items:center;
+  transition:border-color .24s,color .24s;
+}
+.f-links a:hover,.f-links a:focus-visible{border-color:rgba(216,161,63,.45);color:var(--amber)}
+.note{color:var(--bone-3);font-size:12.5px;line-height:1.85;max-width:64ch}
+.note strong{color:var(--bone-2);font-weight:500}
+
+/* ── 進場動畫 ── */
+.rise{opacity:0;transform:translateY(14px);animation:rise .72s cubic-bezier(.2,.7,.3,1) forwards;animation-delay:calc(var(--i,0)*78ms)}
+@keyframes rise{to{opacity:1;transform:none}}
+
+@media (max-width:720px){
+  :root{--gut:0px}
+  .sec-hd,.line-hd,.repo{grid-template-columns:1fr;gap:6px}
+  .sec-hd p,.repo .ds{grid-column:1}
+  .sec-hd .num,.line-hd .tag{margin-bottom:2px}
+  .repo::before{left:calc(var(--pad)*-1 + 4px)}
+  .brow{grid-template-columns:1fr auto;row-gap:4px}
+  .brow .st{grid-column:2;grid-row:1}
+  .brow .cron{grid-column:1;grid-row:2}
+}
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation:none!important;transition:none!important}
+  .rise{opacity:1;transform:none}
+}
+:focus-visible{outline:2px solid var(--amber);outline-offset:3px;border-radius:2px}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header class="hero">
+  <div class="eyebrow rise" style="--i:0">
+    <span>台灣</span><i>●</i><span>土木／營建背景</span><i>●</i><span>資料管線 · RAG · 排程系統</span>
+  </div>
+
+  <h1 class="rise" style="--i:1">把<em>台灣在地</em>的公開資料，<wbr>變成實際運行的自動化系統</h1>
+
+  <p class="lede rise" style="--i:2">
+    政府採購、實價登錄、立法院公報、台股法人流向、podcast 逐字稿、營建規範——
+    <b>中文、在地、別人嫌麻煩不想碰的資料</b>。抓下來、清乾淨、排程跑、推到手機上。
+    這裡是那些東西，以及我在做的過程中搞砸的地方。
+  </p>
+
+  <div class="board rise" style="--i:3">
+    <div class="board-hd">
+      <span class="tag">排程中的系統</span>
+      <time>台北時間</time>
+    </div>
+    <div class="brow">
+      <b>股癌立場追蹤</b>
+      <span class="cron">週三 · 六 17:05</span>
+      <span class="st"><i class="dot"></i>運行中</span>
+    </div>
+    <div class="brow">
+      <b>台股資金流向</b>
+      <span class="cron">平日 18:30</span>
+      <span class="st"><i class="dot"></i>運行中</span>
+    </div>
+    <div class="brow">
+      <b>AI 週期記分卡</b>
+      <span class="cron">每月 15 日 20:30</span>
+      <span class="st"><i class="dot"></i>運行中</span>
+    </div>
+    <div class="brow">
+      <b>營建規範問答 · 工安照片分析</b>
+      <span class="cron">常駐服務</span>
+      <span class="st"><i class="dot"></i>運行中</span>
+    </div>
+  </div>
+</header>
+
+<section id="writing">
+  <div class="sec-hd">
+    <span class="num">01</span>
+    <h2>寫作</h2>
+    <p>實作紀錄。包含成本、決策理由，以及我搞砸的地方。</p>
+  </div>
+
+  <a class="art rise" style="--i:0" href="https://github.com/jiawei0601/gooaye-tracker/blob/master/docs/article-01-podcast-to-database.md">
+    <h3>我把 682 集《股癌》變成資料庫，<br>然後發現他在航海王那年一次都沒看多過</h3>
+    <p class="sub">
+      2021 年航運族群佔台股單日成交量三成以上。而他 38 次提及，一次「看多」都沒有——
+      包括他自己承認沒跟到、坦言看不懂終點。文章談管線設計、混合檢索為什麼非做不可，
+      以及 51 筆股票代號誤植是怎麼被朋友抓到的。
+    </p>
+    <div class="facts">
+      <span>六年語料 · 682 集</span><span>50,790 檢索塊</span><span>建置 US$5.5</span><span>營運 $0／月</span>
+    </div>
+    <span class="go">閱讀 →</span>
+  </a>
+
+  <a class="art rise" style="--i:1" href="https://github.com/jiawei0601/ai-bubble-scorecard/blob/main/docs/article-01-bubble-scorecard.md">
+    <h3>我做了一個 AI 泡沫記分卡，<br>然後拿它回測了過去十年</h3>
+    <p class="sub">
+      它不會告訴我什麼時候該賣——這是刻意的。門檻寫死後回填十年，
+      看它對 2020／2021／2022 三個事後公認出過事的環境有沒有反應。
+      也寫了一個到現在還沒修、區分力幾乎為零的指標。
+    </p>
+    <div class="facts">
+      <span>五個量化指標</span><span>十年 · 40 季回填</span><span>281 tests</span><span>方法開源 · 分數不公開</span>
+    </div>
+    <span class="go">閱讀 →</span>
+  </a>
+</section>
+
+<section id="live">
+  <div class="sec-hd">
+    <span class="num">02</span>
+    <h2>線上成品</h2>
+    <p>不用安裝、點開就能看的東西。</p>
+  </div>
+
+  <div class="live-grid">
+    <a class="live rise" style="--i:0" href="https://jiawei0601.github.io/gooaye-tracker/data/dashboard.html">
+      <span class="top"><i class="dot"></i><span class="tag">Live</span></span>
+      <b>股癌立場時間軸</b>
+      <p>682 集、757 檔標的、754 個產業的立場演變。每週三／六自動更新。</p>
+      <span class="url">gooaye-tracker/dashboard</span>
+    </a>
+    <a class="live rise" style="--i:1" href="https://jiawei0601.github.io/tw-stock-db/">
+      <span class="top"><i class="dot"></i><span class="tag">Live</span></span>
+      <b>台股資金流向資料庫</b>
+      <p>全市場三年、34 板塊 19 族群，股數與金額雙口徑，含 TAIEX 對照。</p>
+      <span class="url">tw-stock-db</span>
+    </a>
+    <a class="live rise" style="--i:2" href="https://jiawei0601.github.io/market-hotspot-anticipation/">
+      <span class="top"><i class="dot"></i><span class="tag">Live</span></span>
+      <b>台股題材熱度框架</b>
+      <p>52 週回測口徑＋交易成本還原，含方法論限制的誠實說明。</p>
+      <span class="url">market-hotspot-anticipation</span>
+    </a>
+    <a class="live rise" style="--i:3" href="https://jiawei0601.github.io/jolly-massage-site/">
+      <span class="top"><i class="dot"></i><span class="tag">Live</span></span>
+      <b>Jolly 慢慢鬆 官網</b>
+      <p>按摩工作室官網。靜態站 + GitHub Pages 自動部署，實際營運中。</p>
+      <span class="url">jolly-massage-site</span>
+    </a>
+  </div>
+</section>
+
+<section id="projects">
+  <div class="sec-hd">
+    <span class="num">03</span>
+    <h2>公開專案</h2>
+    <p>18 個。投資相關的都是觀察工具，不是投資建議。</p>
+  </div>
+
+  <div class="line">
+    <div class="line-hd"><span class="tag">Line 01</span><h3>資料管線與 AI 應用</h3></div>
+
+    <a class="repo" href="https://github.com/jiawei0601/gooaye-tracker">
+      <span class="lang">Python</span><span class="nm">gooaye-tracker</span>
+      <span class="ds">股癌 podcast 追蹤器：AI 音訊分析 → 每集摘要＋標的／產業立場時間軸儀表板</span>
+    </a>
+    <a class="repo" href="https://github.com/jiawei0601/tw-stock-db">
+      <span class="lang">Python</span><span class="nm">tw-stock-db</span>
+      <span class="ds">台股全市場三大法人資金流向資料庫與儀表板（34 板塊／19 族群、雙口徑）</span>
+    </a>
+    <a class="repo" href="https://github.com/jiawei0601/ai-bubble-scorecard">
+      <span class="lang">Python</span><span class="nm">ai-bubble-scorecard</span>
+      <span class="ds">AI 週期泡沫記分卡：五個量化指標的季頻結構性評分。公開方法與門檻，不公開分數</span>
+    </a>
+    <a class="repo" href="https://github.com/jiawei0601/market-hotspot-anticipation">
+      <span class="lang">Python</span><span class="nm">market-hotspot-anticipation</span>
+      <span class="ds">台股題材熱度預判與回測框架，含方法論限制的誠實說明</span>
+    </a>
+    <a class="repo" href="https://github.com/jiawei0601/claude-ops">
+      <span class="lang">Markdown</span><span class="nm">claude-ops</span>
+      <span class="ds">Agent 制度檔：把高階模型的判斷力外化成弱模型可長期沿用的規則</span>
+    </a>
+    <a class="repo" href="https://github.com/jiawei0601/ai-night-shift-windows">
+      <span class="lang">Shell</span><span class="nm">ai-night-shift-windows</span>
+      <span class="ds">多代理人自主框架：讓 AI 助理在你睡覺時繼續工作（MIT，四語 README）</span>
+    </a>
+    <a class="repo" href="https://github.com/jiawei0601/gcloud-gemma-assistant">
+      <span class="lang">Python</span><span class="nm">gcloud-gemma-assistant</span>
+      <span class="ds">Gemini 多代理人研究助理：Cloud Run 部署，整合聯網搜尋與 Drive／Docs／Sheets</span>
+    </a>
+    <a class="repo" href="https://github.com/jiawei0601/mail-assistant">
+      <span class="lang">Python</span><span class="nm">mail-assistant</span>
+      <span class="ds">Outlook PST 郵件 AI 助理：自動分類與摘要</span>
+    </a>
+    <a class="repo" href="https://github.com/jiawei0601/telegram-report-archiver">
+      <span class="lang">Python</span><span class="nm">telegram-report-archiver</span>
+      <span class="ds">Telegram bot：文件智慧分類、摘要與 Google Drive 歸檔</span>
+    </a>
+  </div>
+
+  <div class="line">
+    <div class="line-hd"><span class="tag">Line 02</span><h3>工具</h3></div>
+
+    <a class="repo" href="https://github.com/jiawei0601/road-elevation-lookup">
+      <span class="lang">Python</span><span class="nm">road-elevation-lookup</span>
+      <span class="ds">道路高程查找工具｜土木工程用，依樁號快速查詢設計高程</span>
+    </a>
+    <a class="repo" href="https://github.com/jiawei0601/pdf-splitter">
+      <span class="lang">Python</span><span class="nm">pdf-splitter</span>
+      <span class="ds">PDF 批次轉正與規則化分拆重新命名</span>
+    </a>
+    <a class="repo" href="https://github.com/jiawei0601/wc26-tracker">
+      <span class="lang">HTML</span><span class="nm">wc26-tracker</span>
+      <span class="ds">2026 世界盃淘汰賽追蹤器，每小時自動更新</span>
+    </a>
+    <a class="repo" href="https://github.com/jiawei0601/jolly-massage-site">
+      <span class="lang">HTML</span><span class="nm">jolly-massage-site</span>
+      <span class="ds">按摩工作室官網：靜態站 + GitHub Pages 自動部署，實際營運中</span>
+    </a>
+  </div>
+
+  <div class="line">
+    <div class="line-hd"><span class="tag">Line 03</span><h3>硬體 · Maker</h3></div>
+
+    <a class="repo" href="https://github.com/jiawei0601/DIY-Cold-Drip-Coffee">
+      <span class="lang">C++</span><span class="nm">DIY-Cold-Drip-Coffee</span>
+      <span class="ds">ESP32 自製冰滴咖啡機控制器：600ml／6hr 自動化，離線觸控、電量監測與安全保護</span>
+    </a>
+    <a class="repo" href="https://github.com/jiawei0601/ESP32-CYD-MultiDisplay">
+      <span class="lang">C</span><span class="nm">ESP32-CYD-MultiDisplay</span>
+      <span class="ds">ESP32-CYD 多功能儀表板：天氣、相簿、股價、行情</span>
+    </a>
+    <a class="repo" href="https://github.com/jiawei0601/CYD-Dual-Dew-Point-Monitor">
+      <span class="lang">C++</span><span class="nm">CYD-Dual-Dew-Point-Monitor</span>
+      <span class="ds">雙感測器露點監控儀：即時溫濕度與結露預警</span>
+    </a>
+    <a class="repo" href="https://github.com/jiawei0601/ESP32-BTCmonitor">
+      <span class="lang">C</span><span class="nm">ESP32-BTCmonitor</span>
+      <span class="ds">ESP32-2432S028 比特幣 K 線監控</span>
+    </a>
+    <a class="repo" href="https://github.com/jiawei0601/ESP32CYD">
+      <span class="lang">C</span><span class="nm">ESP32CYD</span>
+      <span class="ds">ESP32-2432S028（CYD）觸控螢幕開發基礎範例與驅動整理</span>
+    </a>
+  </div>
+</section>
+
+<footer>
+  <div class="f-links">
+    <a href="https://github.com/jiawei0601">GitHub</a>
+    <a href="https://jiawei0601.github.io/gooaye-tracker/data/dashboard.html">股癌儀表板</a>
+    <a href="https://jiawei0601.github.io/tw-stock-db/">台股資金流向</a>
+  </div>
+  <p class="note">
+    <strong>免責</strong>：投資相關專案皆為資料彙整與觀察工具，<strong>不構成任何投資建議</strong>；
+    分析可能出錯，使用者需自行承擔決策後果。<br>
+    衍生自第三方內容的專案僅公開轉化性摘要，原始語料不對外散布。
+  </p>
+</footer>
+
+</div>
+</body>
+</html>
